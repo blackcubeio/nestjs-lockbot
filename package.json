@@ -1,6 +1,6 @@
 {
     "name": "@blackcube/nestjs-lockbot",
-    "version": "1.0.0-rc1",
+    "version": "1.0.0",
     "description": "Blackcube Lockbot for NestJS: the module that gives the application a proof of work captcha, which generates the challenge and verifies its solution; the routes stay the application's. The NestJS port of blackcube/lockbot",
     "author": "Philippe Gaultier <philippe@blackcube.io>",
     "license": "BSD-3-Clause",
