@@ -1,12 +1,11 @@
 # @blackcube/nestjs-lockbot
 
-NestJS port of lockbot (`blackcube/lockbot`, PHP): a proof of work captcha. The server gives a challenge
-`{ algorithm, salt, hash }` — `hash` is the HMAC of a secret number, written in decimal, keyed by `salt`. The client
-finds the number by trying every candidate of the range (`@blackcube/lockbot`, `@blackcube/aurelia-lockbot`), and the
-server recomputes the hash with its answer.
+Proof of work captcha for NestJS: the application issues a challenge, the browser computes its way to the number
+behind it, the application verifies it. No image, no third party. The package gives the `Captcha` and the module that
+puts it in the application; the routes stay the application's. The NestJS port of `blackcube/lockbot`.
 
-The package gives the service of the routes, not the routes: the application keeps its controllers, their paths, their
-guards and their validation.
+Documentation: [docs/](docs/index.md) for developers, [llm-doc/](llm-doc/index.md) for LLMs — both shipped in the
+package.
 
 ## Installation
 
@@ -14,138 +13,55 @@ guards and their validation.
 npm install @blackcube/nestjs-lockbot
 ```
 
-Peer dependency: `@nestjs/common` `^12.1.3`.
-
-## The module
-
-Import `LockbotModule` once, in the root module: it is global, and gives ONE `Captcha` to the application.
+## Usage
 
 ```typescript
-import { LockbotModule } from '@blackcube/nestjs-lockbot';
-
 @Module({
     imports: [
-        LockbotModule.forRoot({
-            maxSecretNumber: 500000,
-        }),
+        LockbotModule.forRoot({ maxSecretNumber: 1000000 }),
     ],
 })
 export class AppModule {}
 ```
 
-When the options come from the configuration of the application:
-
 ```typescript
-LockbotModule.forRootAsync({
-    imports: [
-        ConfigModule,
-    ],
-    inject: [
-        ConfigService,
-    ],
-    useFactory: (configService: ConfigService): ILockbotOptions => {
-        return {
-            maxSecretNumber: configService.getOrThrow<number>('lockbot.maxSecretNumber'),
-        };
-    },
-}),
-```
+@Get('lockbot/challenge')
+challenge(): Promise<IChallenge> {
+    return this.captcha.generateChallenge();
+}
 
-| Option | Default | |
-|---|---|---|
-| `minSecretNumber` | `0` | the lowest secret number of a challenge |
-| `maxSecretNumber` | `1000000` | the highest one: the work asked to the client |
-| `algorithm` | `'sha256'` | `Algorithm.SHA1`, `SHA256`, `SHA384` or `SHA512`, or its value, read without its case |
+@Post('contact')
+async contact(@Body() contact: Contact): Promise<void> {
+    const solution = this.captcha.unserializeSolution(contact.captcha);   // <salt>:<hash>:<solution>:<algorithm>
+    let isHuman = false;
 
-An algorithm that is not one of `Algorithm`, or a range that is not two integers in order, throws when the application
-starts.
-
-## The routes
-
-```typescript
-import { Captcha, type IChallenge } from '@blackcube/nestjs-lockbot';
-
-@Controller()
-export class ContactController {
-    constructor(
-        private readonly captcha: Captcha,
-    ) {
+    if (solution !== null) {
+        isHuman = await this.captcha.verifySolution(solution.salt, solution.hash, solution.solution, solution.algorithm);
     }
-
-    /** The challenge the client asks for: the `challengeUrl` of `@blackcube/aurelia-lockbot`. */
-    @Get('lockbot/challenge')
-    challenge(): Promise<IChallenge> {
-        return this.captcha.generateChallenge();
-    }
-
-    /** A form received with its solution, on one line in the `captcha` field. */
-    @Post('contact')
-    async contact(@Body() contact: Contact): Promise<void> {
-        const solution = this.captcha.unserializeSolution(contact.captcha);
-        let isHuman = false;
-
-        if (solution !== null) {
-            isHuman = await this.captcha.verifySolution(solution.salt, solution.hash, solution.solution, solution.algorithm);
-        }
-        if (isHuman === false) {
-            throw new BadRequestException('Captcha refused');
-        }
-        // the form is handled here
+    if (isHuman === false) {
+        throw new BadRequestException('Captcha refused');
     }
 }
 ```
 
-| | |
+| Topic | | |
+|---|---|---|
+| Captcha | `generateChallenge`, `verifySolution`, `unserializeSolution`; extending it; the differences with the PHP | [docs/captcha.md](docs/captcha.md) |
+| Routes | the challenge, the form, the verdict: what the controllers of the application answer | [docs/routes.md](docs/routes.md) |
+
+## Related packages
+
+| Package | |
 |---|---|
-| `generateChallenge()` | a new challenge: `{ algorithm, salt, hash }` |
-| `verifySolution(salt, hash, solution, algorithm?)` | `true` when `hash` is the HMAC of `solution` keyed by `salt`, with the algorithm the solution names — the one of the captcha when it names none. An unknown algorithm is `false`, with a warning in the log |
-| `unserializeSolution(line)` | the line a form posts, `<salt>:<hash>:<solution>:<algorithm>` (`stringifySolution` of `@blackcube/lockbot`), read as `{ salt, hash, solution, algorithm }` — `null` when it is not a solution |
+| [`blackcube/lockbot`](https://packagist.org/packages/blackcube/lockbot) ([GitHub](https://github.com/blackcubeio/lockbot)) | the same captcha for a Yii3 application |
+| [`@blackcube/lockbot`](https://www.npmjs.com/package/@blackcube/lockbot) ([GitHub](https://github.com/blackcubeio/nodejs-lockbot)) | the browser side: a service that solves the challenge |
+| [`@blackcube/aurelia-lockbot`](https://www.npmjs.com/package/@blackcube/aurelia-lockbot) ([GitHub](https://github.com/blackcubeio/aurelia-lockbot)) | the browser side for Aurelia 2: an attribute on the form |
 
-## Extending the captcha
+## Tests
 
-Three protected methods are the extension points. Here they do nothing.
+`npm test`: reference challenges with the number that solves them, the same as `blackcube/lockbot`, no mock. See
+[docs/installation.md](docs/installation.md).
 
-| | |
-|---|---|
-| `secureSalt(salt)` | called when a challenge is generated: turns the random salt into the one sent to the client |
-| `antiReplay(hash)` | called first when a solution is verified: `false` refuses a challenge that has already been answered |
-| `preCheckValidity(salt)` | called after `antiReplay`: `false` refuses a salt this server did not issue, or issued too long ago |
+## License
 
-`findAlgorithm`, `computeHash` and `isSameHash` are protected too, for a class that overrides `generateChallenge` or
-`verifySolution`.
-
-An application that extends `Captcha` does not import `LockbotModule`: it provides its own class under the `Captcha`
-token, and the controllers do not change.
-
-```typescript
-@Global()
-@Module({
-    providers: [
-        {
-            provide: Captcha,
-            useClass: MyCaptcha,
-        },
-    ],
-    exports: [
-        Captcha,
-    ],
-})
-export class CaptchaModule {}
-```
-
-## Differences with the PHP
-
-ONE instance serves every request of the application, where the PHP builds its objects for each request.
-
-- `generateChallenge`, `verifySolution` and the three extension points are asynchronous: what an extension keeps (the
-  salts already answered) is read through the network.
-- The algorithm of a solution is the fourth argument of `verifySolution`. There is no `setAlgorithm`: set on a shared
-  instance, it would be the algorithm of another request by the time the hash is computed.
-- No handler: the routes are the application's.
-
-## Scripts
-
-```bash
-npm run build   # dist/: CommonJS, ES module, declarations
-npm test        # the challenges of blackcube/lockbot 1.1.0 replayed, no mock
-```
+BSD-3-Clause, see [LICENSE.md](LICENSE.md).
