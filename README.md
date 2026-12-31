@@ -54,6 +54,7 @@ async contact(@Body() contact: Contact): Promise<void> {
 | Package | |
 |---|---|
 | [`blackcube/lockbot`](https://packagist.org/packages/blackcube/lockbot) ([GitHub](https://github.com/blackcubeio/lockbot)) | the same captcha for a Yii3 application |
+| [`blackcube-lockbot`](https://crates.io/crates/blackcube-lockbot) ([GitHub](https://github.com/blackcubeio/rust-lockbot)) | the same captcha for a Rust application, without a web framework |
 | [`@blackcube/lockbot`](https://www.npmjs.com/package/@blackcube/lockbot) ([GitHub](https://github.com/blackcubeio/nodejs-lockbot)) | the browser side: a service that solves the challenge |
 | [`@blackcube/aurelia-lockbot`](https://www.npmjs.com/package/@blackcube/aurelia-lockbot) ([GitHub](https://github.com/blackcubeio/aurelia-lockbot)) | the browser side for Aurelia 2: an attribute on the form |
 
